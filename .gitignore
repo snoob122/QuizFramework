@@ -38,3 +38,6 @@ build/
 coverage/
 .temp/
 .tmp/
+
+# Dev stuff
+developmentDirection.txt
