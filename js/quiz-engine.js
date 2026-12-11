@@ -37,6 +37,8 @@ class QuizEngine {
 
     this.questionTimerInterval = null;
     this.questionSecondsRemaining = 0;
+    this.lastNavDirection = "initial";
+    this._lastFocusedEl = null;
 
     this.initUserAnswers();
   }
@@ -123,16 +125,16 @@ class QuizEngine {
                  (this.config.title && /kinh tế|chương|đề/i.test(this.config.title));
 
     if (isNaN(userVal) || userVal <= 0) {
-      feedbackEl.innerHTML = `<span style="color: var(--neon-rose); font-weight: 600;">⚠️ ${isVn ? "Thời gian phải là số nguyên lớn hơn 0." : "Time must be an integer greater than 0."}</span>`;
+      feedbackEl.innerHTML = `<span style="color: var(--status-danger); font-weight: 600;">${isVn ? "Thời gian phải là số nguyên lớn hơn 0." : "Time must be an integer greater than 0."}</span>`;
       return;
     }
 
     if (userVal < defaultTime) {
-      feedbackEl.innerHTML = `<span style="color: var(--neon-amber); font-weight: 600;">⚠️ ${isVn ? `${userVal}s thấp hơn thời gian chuẩn (${defaultTime}s) — bài thi sẽ khó hơn nhiều!` : `${userVal}s is lower than standard limit (${defaultTime}s) — much harder!`}</span>`;
+      feedbackEl.innerHTML = `<span style="color: var(--status-warning); font-weight: 600;">${isVn ? `${userVal}s thấp hơn thời gian chuẩn (${defaultTime}s) — bài thi sẽ khó hơn nhiều.` : `${userVal}s is lower than standard limit (${defaultTime}s) — much harder pace.`}</span>`;
     } else if (userVal > defaultTime) {
-      feedbackEl.innerHTML = `<span style="color: var(--neon-cyan); font-weight: 500;">ℹ️ ${isVn ? `${userVal}s cao hơn thời gian chuẩn (${defaultTime}s) — bài thi sẽ bớt thử thách hơn.` : `${userVal}s is higher than standard limit (${defaultTime}s) — not as challenging.`}</span>`;
+      feedbackEl.innerHTML = `<span style="color: var(--accent); font-weight: 500;">${isVn ? `${userVal}s cao hơn thời gian chuẩn (${defaultTime}s) — bài thi sẽ bớt thử thách hơn.` : `${userVal}s is higher than standard limit (${defaultTime}s) — more relaxed pace.`}</span>`;
     } else {
-      feedbackEl.innerHTML = `<span style="color: var(--neon-emerald); font-weight: 500;">✓ ${isVn ? `Trùng khớp với thời gian chuẩn (${defaultTime}s/câu).` : `Balanced standard pace (${defaultTime}s/question).`}</span>`;
+      feedbackEl.innerHTML = `<span style="color: var(--status-success); font-weight: 600;">${isVn ? `Trùng khớp với thời gian chuẩn (${defaultTime}s/câu).` : `Balanced standard pace (${defaultTime}s/question).`}</span>`;
     }
   }
 
@@ -166,6 +168,7 @@ class QuizEngine {
     }
 
     if (!this.isSummaryView) {
+      this.lastNavDirection = "stay";
       this.renderQuestion(this.currentIndex);
     }
   }
@@ -282,6 +285,7 @@ class QuizEngine {
   openSettingsModal() {
     const modal = document.getElementById("settingsModal");
     if (modal) {
+      this._lastFocusedEl = document.activeElement;
       modal.classList.add("active");
       document.body.classList.add("modal-open");
 
@@ -308,6 +312,11 @@ class QuizEngine {
       if (timePressureSecInput) timePressureSecInput.value = this.getActiveTimePressureSeconds();
 
       this.updateTimePressureFeedback();
+
+      const closeBtn = document.getElementById("closeSettingsModalBtn");
+      if (closeBtn && typeof closeBtn.focus === "function") {
+        closeBtn.focus();
+      }
     }
   }
 
@@ -322,7 +331,13 @@ class QuizEngine {
       this.isPausedForModal = false;
       if (this.settings.timePressure && this.userAnswers[this.currentIndex] && !this.userAnswers[this.currentIndex].checked) {
         this.showResumeOverlay();
+        return;
       }
+    }
+
+    if (this._lastFocusedEl && typeof this._lastFocusedEl.focus === "function") {
+      this._lastFocusedEl.focus();
+      this._lastFocusedEl = null;
     }
   }
 
@@ -475,6 +490,7 @@ class QuizEngine {
       state.isCorrect = isMatch;
     }
 
+    this.lastNavDirection = "stay";
     this.renderQuestion(index);
     this.updateProgress();
   }
@@ -489,7 +505,7 @@ class QuizEngine {
     this.startTimer();
     this.renderHeader();
     this.renderSidebar();
-    this.jumpToQuestion(0);
+    this.jumpToQuestion(0, "initial");
   }
 
   start() {
@@ -684,7 +700,13 @@ class QuizEngine {
     const activeSec = Math.ceil(initialRemMs / 1000);
 
     const timePressureTag = this.settings.timePressure && !state.checked
-      ? `<span class="glass-tag tag-rose" id="qTimerTag" title="Time remaining for this question">⏱ <span id="qTimerNum">${activeSec}</span>s</span>`
+      ? `<span class="glass-tag tag-rose" id="qTimerTag" title="Time remaining for this question">
+           <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+             <circle cx="12" cy="12" r="10"></circle>
+             <polyline points="12 6 12 12 16 14"></polyline>
+           </svg>
+           <span><span id="qTimerNum">${activeSec}</span>s</span>
+         </span>`
       : "";
 
     const initialBarPct = Math.max(0, Math.min(100, (initialRemMs / activeTotalMs) * 100));
@@ -695,9 +717,13 @@ class QuizEngine {
       ? `<div class="q-timer-track"><div class="q-timer-bar ${initialIsCritical ? "critical" : ""}" id="qTimerBar" style="width: ${initialBarPct}%; background-color: ${initialBgColor};"></div></div>`
       : "";
 
+    const navDir = this.lastNavDirection || "initial";
+    this.lastNavDirection = "stay";
+    const animateItems = navDir !== "stay";
+
     const html = `
       <div class="content-wrapper">
-        <div class="question-card glass-panel-elevated">
+        <div class="question-card glass-panel-elevated" data-nav-dir="${navDir}">
           <div class="question-meta-bar">
             <div class="question-tags">
               <span class="glass-tag tag-cyan">Question ${index + 1}</span>
@@ -705,7 +731,7 @@ class QuizEngine {
               ${timePressureTag}
             </div>
             <button type="button" class="flag-toggle-btn ${isFlagged ? "flagged" : ""}" id="flagBtn" aria-label="Flag for review">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="${isFlagged ? "currentColor" : "none"}" stroke="currentColor" stroke-width="2">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="${isFlagged ? "currentColor" : "none"}" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"></path>
                 <line x1="4" y1="22" x2="4" y2="15"></line>
               </svg>
@@ -721,9 +747,14 @@ class QuizEngine {
 
           ${
             showType
-              ? `<p style="font-size: 0.86rem; color: var(--text-secondary); margin-bottom: 20px;">
-                  <em>💡 ${typeInstruction}</em>
-                </p>`
+              ? `<p class="question-hint">
+                   <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                     <circle cx="12" cy="12" r="10"></circle>
+                     <line x1="12" y1="16" x2="12" y2="12"></line>
+                     <line x1="12" y1="8" x2="12.01" y2="8"></line>
+                   </svg>
+                   <span>${typeInstruction}</span>
+                 </p>`
               : ""
           }
 
@@ -731,8 +762,8 @@ class QuizEngine {
             q.type === "essay"
               ? this.renderEssayInput(q, state)
               : q.type === "true_false" || q.type === "tf"
-              ? this.renderTrueFalseList(q, state)
-              : this.renderOptionsList(q, state)
+              ? this.renderTrueFalseList(q, state, animateItems)
+              : this.renderOptionsList(q, state, animateItems)
           }
 
           <div id="explanationContainer">
@@ -741,15 +772,15 @@ class QuizEngine {
 
           <div class="question-action-bar">
             <div class="nav-buttons">
-              <button type="button" class="btn-glass icon-btn-round" id="prevBtn" ${index === 0 ? "disabled style='opacity: 0.35; cursor: not-allowed;'" : ""} title="Previous Question" aria-label="Previous Question">
-                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+              <button type="button" class="btn-glass icon-btn-round" id="prevBtn" ${index === 0 ? "disabled" : ""} title="Previous Question" aria-label="Previous Question">
+                <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                   <polyline points="15 18 9 12 15 6"></polyline>
                 </svg>
               </button>
               ${
                 !isLastQuestion
                   ? `<button type="button" class="btn-glass icon-btn-round" id="nextBtn" title="Next Question" aria-label="Next Question">
-                      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                      <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                         <polyline points="9 18 15 12 9 6"></polyline>
                       </svg>
                     </button>`
@@ -757,7 +788,18 @@ class QuizEngine {
               }
             </div>
 
-            <div style="display: flex; gap: 12px; align-items: center;">
+            <div class="kbd-hints" aria-hidden="true">
+              <span class="kbd-hint-item"><kbd class="kbd-key">A–E</kbd> ${
+                q.type === "true_false" || q.type === "tf"
+                  ? (isVn ? "Đổi Đ/S" : "Toggle T/F")
+                  : (isVn ? "Chọn" : "Select")
+              }</span>
+              <span class="kbd-hint-item"><kbd class="kbd-key">Enter</kbd> ${isVn ? "Kiểm tra" : "Check"}</span>
+              <span class="kbd-hint-item"><kbd class="kbd-key">← →</kbd> ${isVn ? "Chuyển" : "Move"}</span>
+              <span class="kbd-hint-item"><kbd class="kbd-key">F</kbd> ${isVn ? "Đánh dấu" : "Flag"}</span>
+            </div>
+
+            <div class="action-bar-right">
               ${this.renderCheckButton(q, state)}
               ${
                 isLastQuestion
@@ -778,7 +820,7 @@ class QuizEngine {
     this.renderMath(workspace);
   }
 
-  renderTrueFalseList(q, state) {
+  renderTrueFalseList(q, state, animateItems = false) {
     const stmts = this.getStatements(q);
     const isLocked = state.checked;
     const isVn = (this.config.category && /kinh tế|tiếng việt/i.test(this.config.category)) || 
@@ -789,7 +831,7 @@ class QuizEngine {
     const letters = ["A", "B", "C", "D", "E", "F", "G", "H"];
 
     return `
-      <div class="options-list tf-statements-list" role="group" aria-label="True/False Statements">
+      <div class="options-list tf-statements-list" data-animate-items="${animateItems ? "true" : "false"}" role="group" aria-label="True/False Statements">
         ${stmts.map((stmt, sIdx) => {
           const userVal = state.tfAnswers ? state.tfAnswers[sIdx] : undefined;
           const letter = letters[sIdx] || `${sIdx + 1}`;
@@ -825,7 +867,7 @@ class QuizEngine {
           }
 
           return `
-            <div class="option-item tf-option-item ${rowStateClass} ${isLocked ? "locked" : ""}" data-stmt-index="${sIdx}">
+            <div class="option-item tf-option-item ${rowStateClass} ${isLocked ? "locked" : ""}" data-stmt-index="${sIdx}" style="--stagger-index: ${sIdx};">
               <div class="option-indicator">${letter}</div>
               <div class="option-label">${this.formatMarkdown(stmt.text)}</div>
               <div class="tf-toggle-group">
@@ -859,13 +901,15 @@ class QuizEngine {
     state.tfAnswers[sIdx] = val;
 
     // Fast DOM update without full re-render
-    const row = document.querySelector(`.tf-option-item[data-stmt-index="${sIdx}"], .tf-statement-row[data-stmt-index="${sIdx}"]`);
-    if (row) {
-      const trueBtn = row.querySelector(".tf-btn-true");
-      const falseBtn = row.querySelector(".tf-btn-false");
-      if (trueBtn && falseBtn) {
-        trueBtn.classList.toggle("selected", val === true);
-        falseBtn.classList.toggle("selected", val === false);
+    if (typeof document.querySelector === "function") {
+      const row = document.querySelector(`.tf-option-item[data-stmt-index="${sIdx}"], .tf-statement-row[data-stmt-index="${sIdx}"]`);
+      if (row) {
+        const trueBtn = row.querySelector(".tf-btn-true");
+        const falseBtn = row.querySelector(".tf-btn-false");
+        if (trueBtn && falseBtn) {
+          trueBtn.classList.toggle("selected", val === true);
+          falseBtn.classList.toggle("selected", val === false);
+        }
       }
     }
 
@@ -878,27 +922,41 @@ class QuizEngine {
     }
   }
 
-  renderOptionsList(q, state) {
+  toggleTrueFalseStatement(q, state, sIdx) {
+    if (!q || !state || state.checked) return;
+    const stmts = this.getStatements(q);
+    if (sIdx < 0 || sIdx >= stmts.length) return;
+
+    const currentVal = state.tfAnswers ? state.tfAnswers[sIdx] : undefined;
+    const nextVal = currentVal === undefined || currentVal === null ? true : !currentVal;
+    this.handleTrueFalseSelect(q, state, sIdx, nextVal);
+  }
+
+  renderOptionsList(q, state, animateItems = false) {
     const letters = ["A", "B", "C", "D", "E", "F", "G", "H"];
     const isLocked = state.checked;
 
     const correctArr = Array.isArray(q.correct) ? q.correct : [q.correct];
 
     return `
-      <div class="options-list" role="group" aria-label="Question options">
+      <div class="options-list" data-animate-items="${animateItems ? "true" : "false"}" role="group" aria-label="Question options">
         ${q.options
           .map((opt, optIdx) => {
             const isSelected = state.selectedOptions.includes(optIdx);
             let stateClass = "";
+            let statusIconHtml = "";
 
             if (isLocked) {
               const isCorrectOpt = correctArr.includes(optIdx);
               if (isSelected && isCorrectOpt) {
                 stateClass = "correct-state";
+                statusIconHtml = `<span class="option-status-icon" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg></span>`;
               } else if (isSelected && !isCorrectOpt) {
                 stateClass = "incorrect-state";
+                statusIconHtml = `<span class="option-status-icon" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg></span>`;
               } else if (!isSelected && isCorrectOpt) {
                 stateClass = "missed-state";
+                statusIconHtml = `<span class="option-status-icon" aria-hidden="true"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg></span>`;
               }
             }
 
@@ -906,12 +964,14 @@ class QuizEngine {
               <div 
                 class="option-item ${isSelected ? "selected" : ""} ${stateClass} ${isLocked ? "locked" : ""}" 
                 data-opt-index="${optIdx}"
+                style="--stagger-index: ${optIdx};"
                 tabindex="${isLocked ? "-1" : "0"}"
                 role="checkbox"
                 aria-checked="${isSelected}"
               >
                 <div class="option-indicator">${letters[optIdx] || optIdx + 1}</div>
                 <div class="option-label">${this.formatMarkdown(opt)}</div>
+                ${statusIconHtml}
               </div>
             `;
           })
@@ -925,7 +985,7 @@ class QuizEngine {
 
     return `
       <div class="essay-container">
-        <label for="essayInput" style="font-weight: 700; font-size: 0.92rem; color: var(--text-secondary);">
+        <label for="essayInput">
           Your Answer:
         </label>
         <textarea 
@@ -940,8 +1000,8 @@ class QuizEngine {
             ? `
           <div class="model-answer-card">
             <div class="model-answer-header">
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"></path></svg>
-              <span>Model Answer & Reference Rubric:</span>
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"></path><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"></path></svg>
+              <span>Model Answer & Reference Rubric</span>
             </div>
             <div class="model-answer-body">
               ${this.formatMarkdown(q.modelAnswer)}
@@ -950,9 +1010,9 @@ class QuizEngine {
             ${
               q.keyPoints && q.keyPoints.length > 0
                 ? `
-              <div style="font-weight: 700; font-size: 0.88rem; color: var(--text-primary); margin-top: 6px;">Key Points Checklist:</div>
+              <div style="font-weight: 700; font-size: 0.86rem; color: var(--ink-primary); margin-top: 4px;">Key Points Checklist:</div>
               <ul class="rubric-list">
-                ${q.keyPoints.map((pt) => `<li>✓ ${this.formatMarkdown(pt)}</li>`).join("")}
+                ${q.keyPoints.map((pt) => `<li class="rubric-item"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"></polyline></svg><span>${this.formatMarkdown(pt)}</span></li>`).join("")}
               </ul>
             `
                 : ""
@@ -963,15 +1023,13 @@ class QuizEngine {
                 How does your answer compare to the model answer?
               </div>
               <div class="self-eval-buttons">
-                <button type="button" class="btn-glass self-grade-btn" data-grade="correct" style="${
-                  state.isCorrect === true ? "background: rgba(16, 185, 129, 0.25); border-color: var(--neon-emerald); color: var(--neon-emerald);" : ""
-                }">
-                  🟢 I got it right (+1 Correct)
+                <button type="button" class="btn-glass self-grade-btn ${state.isCorrect === true ? "is-selected-correct" : ""}" data-grade="correct">
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"></polyline></svg>
+                  <span>I got it right (+1 Correct)</span>
                 </button>
-                <button type="button" class="btn-glass self-grade-btn" data-grade="incorrect" style="${
-                  state.isCorrect === false ? "background: rgba(244, 63, 94, 0.25); border-color: var(--neon-rose); color: var(--neon-rose);" : ""
-                }">
-                  🔴 Needs review / Missed key points
+                <button type="button" class="btn-glass self-grade-btn ${state.isCorrect === false ? "is-selected-incorrect" : ""}" data-grade="incorrect">
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+                  <span>Needs review / Missed key points</span>
                 </button>
               </div>
             </div>
@@ -985,19 +1043,26 @@ class QuizEngine {
 
   renderExplanation(q, state) {
     let headerClass = "reviewed";
+    let panelClass = "";
     let headerText = "Explanation & Insights";
+    let iconSvg = `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="16" x2="12" y2="12"></line><line x1="12" y1="8" x2="12.01" y2="8"></line></svg>`;
 
     if (state.isCorrect === true) {
       headerClass = "correct";
+      panelClass = "is-correct";
       headerText = "Correct";
+      iconSvg = `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path><polyline points="22 4 12 14.01 9 11.01"></polyline></svg>`;
     } else if (state.isCorrect === false) {
       headerClass = "incorrect";
+      panelClass = "is-incorrect";
       headerText = "Incorrect";
+      iconSvg = `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><line x1="15" y1="9" x2="9" y2="15"></line><line x1="9" y1="9" x2="15" y2="15"></line></svg>`;
     }
 
     return `
-      <div class="explanation-panel">
+      <div class="explanation-panel ${panelClass}">
         <div class="explanation-header ${headerClass}">
+          ${iconSvg}
           <span>${headerText}</span>
         </div>
         <div class="explanation-text">
@@ -1042,10 +1107,13 @@ class QuizEngine {
         });
 
         el.addEventListener("keydown", (e) => {
-          if (e.key === "Enter" || e.key === " ") {
+          // Only Space toggles a focused option; Enter bubbles to submit via window keydown.
+          if (e.key === " ") {
             e.preventDefault();
-            const optIdx = parseInt(el.getAttribute("data-opt-index"), 10);
-            this.handleOptionSelect(q, state, optIdx);
+            if (!e.repeat) {
+              const optIdx = parseInt(el.getAttribute("data-opt-index"), 10);
+              this.handleOptionSelect(q, state, optIdx);
+            }
           }
         });
       });
@@ -1089,6 +1157,7 @@ class QuizEngine {
         const grade = btn.getAttribute("data-grade");
         state.isCorrect = grade === "correct";
         state.selfAssessed = true;
+        this.lastNavDirection = "stay";
         this.renderQuestion(this.currentIndex);
       });
     });
@@ -1170,6 +1239,7 @@ class QuizEngine {
       }
     }
 
+    this.lastNavDirection = "stay";
     this.renderQuestion(this.currentIndex);
   }
 
@@ -1193,20 +1263,29 @@ class QuizEngine {
 
   previousQuestion() {
     if (this.currentIndex > 0) {
-      this.jumpToQuestion(this.currentIndex - 1);
+      this.jumpToQuestion(this.currentIndex - 1, "backward");
     }
   }
 
   nextQuestion() {
     if (this.currentIndex < this.questions.length - 1) {
-      this.jumpToQuestion(this.currentIndex + 1);
+      this.jumpToQuestion(this.currentIndex + 1, "forward");
     } else {
       this.showSummary();
     }
   }
 
-  jumpToQuestion(index) {
+  jumpToQuestion(index, dirOverride = null) {
     if (index >= 0 && index < this.questions.length) {
+      this.lastNavDirection = dirOverride || (
+        this.isSummaryView
+          ? "initial"
+          : index > this.currentIndex
+          ? "forward"
+          : index < this.currentIndex
+          ? "backward"
+          : "stay"
+      );
       this.renderQuestion(index);
       const workspace = document.getElementById("workspaceArea");
       if (workspace) workspace.scrollTop = 0;
@@ -1237,64 +1316,82 @@ class QuizEngine {
       questionsToDisplay = questionsToDisplay.filter(({ i }) => this.flagged.has(i));
     }
 
+    const isPassing = accuracyPercent >= (this.config.passingScore || 70);
+
     const html = `
       <div class="content-wrapper">
         <div class="summary-container glass-panel-elevated">
           
           <div class="summary-hero-card glass-banner-gradient">
-            <div class="summary-score-left">
-              <span class="summary-badge-title">Result</span>
-              <div class="summary-score-large">${accuracyPercent}%</div>
-              <p style="font-size: 0.95rem; opacity: 0.88; font-weight: 500; margin-top: 4px;">
-                ${correct} out of ${total} Questions Answered Correctly (Passing threshold: ${this.config.passingScore}%)
-              </p>
+            <div class="summary-hero-main">
+              <div class="summary-ring-wrap" aria-hidden="true">
+                <svg class="summary-ring-svg" viewBox="0 0 92 92">
+                  <circle class="summary-ring-track" cx="46" cy="46" r="38"></circle>
+                  <circle class="summary-ring-progress ${isPassing ? "is-passing" : ""}" cx="46" cy="46" r="38" style="--score-pct: ${accuracyPercent};"></circle>
+                </svg>
+                <span class="summary-ring-pct">${accuracyPercent}%</span>
+              </div>
+
+              <div class="summary-score-left">
+                <span class="summary-badge-title">Assessment Result</span>
+                <div class="summary-score-large">${accuracyPercent}%</div>
+                <p class="summary-score-subtitle">
+                  ${correct} out of ${total} Questions Answered Correctly (Passing threshold: ${this.config.passingScore}%)
+                </p>
+              </div>
             </div>
             
-            <div style="text-align: right; display: flex; flex-direction: column; gap: 8px;">
-              <span class="glass-tag" style="background: rgba(0, 0, 0, 0.25); border-color: rgba(255, 255, 255, 0.3);">
+            <div class="summary-hero-meta">
+              <span class="glass-tag ${isPassing ? "tag-lime" : "tag-amber"}">
+                ${isPassing ? "Passing Score Reached" : "Needs Further Review"}
+              </span>
+              <span class="glass-tag">
                 Time Spent: ${this.formatTime(this.elapsedSeconds)}
               </span>
-              <span class="glass-tag" style="background: rgba(0, 0, 0, 0.25); border-color: rgba(255, 255, 255, 0.3);">
+              <span class="glass-tag">
                 Time Pressure: ${this.settings.timePressure ? `Active (${this.getActiveTimePressureSeconds()}s/Q)` : "Off"}
               </span>
-              ${timedOutCount > 0 ? `<span class="glass-tag tag-rose" style="background: rgba(244, 63, 94, 0.2);">Timed Out: ${timedOutCount} Qs</span>` : ""}
+              ${timedOutCount > 0 ? `<span class="glass-tag tag-rose">Timed Out: ${timedOutCount} Qs</span>` : ""}
             </div>
           </div>
 
           <!-- Quick Stats Grid -->
           <div class="summary-stat-grid">
             <div class="summary-stat-card">
-              <span class="val" style="color: var(--neon-cyan);">${total}</span>
+              <span class="val" style="color: var(--accent);">${total}</span>
               <span class="label">Total Questions</span>
             </div>
             <div class="summary-stat-card">
-              <span class="val" style="color: var(--neon-emerald);">${correct}</span>
+              <span class="val" style="color: var(--status-success);">${correct}</span>
               <span class="label">Correct Answers (${accuracyPercent}%)</span>
             </div>
             <div class="summary-stat-card">
-              <span class="val" style="color: var(--neon-rose);">${incorrect}</span>
+              <span class="val" style="color: var(--status-danger);">${incorrect}</span>
               <span class="label">Incorrect Answers (${total > 0 ? Math.round((incorrect / total) * 100) : 0}%)</span>
             </div>
             <div class="summary-stat-card">
-              <span class="val" style="color: var(--neon-amber);">${unanswered + pendingEssay}</span>
+              <span class="val" style="color: var(--status-warning);">${unanswered + pendingEssay}</span>
               <span class="label">Unanswered / Pending</span>
             </div>
           </div>
 
           <!-- Filter & Action Controls -->
-          <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px;">
+          <div class="summary-controls-bar">
             <div class="summary-filter-wrapper">
-              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <svg class="summary-filter-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"></polygon>
               </svg>
-              <select id="summaryFilterSelect" class="summary-filter-select" aria-label="Filter Questions">
+              <select id="summaryFilterSelect" name="summaryFilter" class="summary-filter-select" aria-label="Filter Questions">
                 <option value="all" ${this.filterMode === "all" ? "selected" : ""}>Display All Questions (${total})</option>
                 <option value="incorrect" ${this.filterMode === "incorrect" ? "selected" : ""}>Display Only Incorrect (${incorrect})</option>
                 <option value="flagged" ${this.filterMode === "flagged" ? "selected" : ""}>Display Flagged Questions (${flaggedCount})</option>
               </select>
+              <svg class="summary-filter-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polyline points="6 9 12 15 18 9"></polyline>
+              </svg>
             </div>
 
-            <div style="display: flex; gap: 10px; align-items: center;">
+            <div class="summary-actions-group">
               <button type="button" class="btn-glass" id="summaryExportBtn">Export Review</button>
               <button type="button" class="btn-glass" id="retakeBtn">Retake Quiz</button>
               <button type="button" class="btn-neon-lime" id="importNewQuizBtn">Load Custom AI Quiz</button>
@@ -1304,18 +1401,18 @@ class QuizEngine {
           <!-- Comprehensive Matrix Grid of Questions -->
           <div class="summary-matrix-section">
             <h3>Question-by-Question Review Matrix</h3>
-            <p style="font-size: 0.88rem; color: var(--text-secondary); margin-bottom: 8px;">
+            <p style="font-size: 0.88rem; color: var(--ink-secondary); margin-bottom: 4px;">
               Click any question row to jump directly into the full explanation and review details:
             </p>
 
             <div class="matrix-grid">
               ${
                 questionsToDisplay.length === 0
-                  ? `<div style="padding: 24px; text-align: center; color: var(--text-secondary);">No questions in this filter view.</div>`
+                  ? `<div style="padding: 24px; text-align: center; color: var(--ink-secondary);">No questions in this filter view.</div>`
                   : questionsToDisplay
-                      .map(({ q, i }) => {
+                      .map(({ q, i }, rowIdx) => {
                         const st = this.userAnswers[i];
-                        let statusTag = `<span class="glass-tag" style="color: var(--text-muted);">Unanswered</span>`;
+                        let statusTag = `<span class="glass-tag">Unanswered</span>`;
 
                         if (st.checked) {
                           if (st.isCorrect === true) {
@@ -1330,14 +1427,14 @@ class QuizEngine {
                         const isFlag = this.flagged.has(i);
 
                         return `
-                        <div class="matrix-row-item" data-jump-index="${i}">
+                        <div class="matrix-row-item" data-jump-index="${i}" style="--stagger-index: ${rowIdx};">
                           <div class="matrix-q-info">
                             <div class="matrix-q-num ${st.isCorrect === true ? "correct" : st.isCorrect === false ? "incorrect" : ""}">
                               ${i + 1}
                             </div>
-                            <div style="display: flex; flex-direction: column; gap: 2px;">
+                            <div style="display: flex; flex-direction: column; gap: 2px; min-width: 0;">
                               <div class="matrix-q-text">${this.formatMarkdown(this.getCleanQuestionText(q.question))}</div>
-                              <span style="font-size: 0.78rem; color: var(--text-muted);">${
+                              <span style="font-size: 0.78rem; color: var(--ink-muted);">${
                                 q.type === "single"
                                   ? "Single Choice"
                                   : q.type === "multiple"
@@ -1352,7 +1449,7 @@ class QuizEngine {
                           <div style="display: flex; align-items: center; gap: 10px; flex-shrink: 0;">
                             ${isFlag ? `<span class="glass-tag tag-amber" title="Flagged">Flagged</span>` : ""}
                             ${statusTag}
-                            <span style="font-size: 0.85rem; color: var(--text-secondary);">Review →</span>
+                            <span class="matrix-row-arrow" aria-hidden="true">Review →</span>
                           </div>
                         </div>
                       `;
@@ -1418,6 +1515,7 @@ class QuizEngine {
   openImportModal() {
     const modal = document.getElementById("importModal");
     if (modal) {
+      this._lastFocusedEl = document.activeElement;
       modal.classList.add("active");
       const submitBtn = document.getElementById("submitImportBtn");
       if (submitBtn) {
@@ -1430,6 +1528,10 @@ class QuizEngine {
     const modal = document.getElementById("importModal");
     if (modal) {
       modal.classList.remove("active");
+    }
+    if (this._lastFocusedEl && typeof this._lastFocusedEl.focus === "function") {
+      this._lastFocusedEl.focus();
+      this._lastFocusedEl = null;
     }
   }
 
@@ -1577,11 +1679,19 @@ class QuizEngine {
     const sidebarToggleBtn = document.getElementById("sidebarToggleBtn");
     const sidebar = document.getElementById("appSidebar");
     const sidebarColumn = document.getElementById("sidebarColumn");
+    const sidebarBackdrop = document.getElementById("sidebarBackdrop");
     if (sidebarToggleBtn && sidebar) {
+      const closeMobileDrawer = () => {
+        sidebar.classList.remove("mobile-open");
+        if (sidebarBackdrop) sidebarBackdrop.classList.remove("active");
+        sidebarToggleBtn.setAttribute("aria-expanded", "false");
+      };
+
       sidebarToggleBtn.addEventListener("click", () => {
         if (window.innerWidth <= 900) {
           sidebar.classList.toggle("mobile-open");
           const isOpen = sidebar.classList.contains("mobile-open");
+          if (sidebarBackdrop) sidebarBackdrop.classList.toggle("active", isOpen);
           sidebarToggleBtn.setAttribute("aria-expanded", String(isOpen));
         } else {
           sidebar.classList.toggle("collapsed");
@@ -1591,12 +1701,15 @@ class QuizEngine {
         }
       });
 
+      if (sidebarBackdrop) {
+        sidebarBackdrop.addEventListener("click", closeMobileDrawer);
+      }
+
       // Close mobile sidebar on outside click
       document.addEventListener("click", (e) => {
         if (window.innerWidth <= 900 && sidebar.classList.contains("mobile-open")) {
           if (!sidebar.contains(e.target) && !sidebarToggleBtn.contains(e.target)) {
-            sidebar.classList.remove("mobile-open");
-            sidebarToggleBtn.setAttribute("aria-expanded", "false");
+            closeMobileDrawer();
           }
         }
       });
@@ -1800,6 +1913,7 @@ class QuizEngine {
           this.settings.zenMode = newZenMode;
           this.saveSettings();
           this.applySettings();
+          this.lastNavDirection = "stay";
           this.renderQuestion(this.currentIndex);
           this.closeSettingsModal();
         }
@@ -1878,8 +1992,9 @@ class QuizEngine {
         }
       }
 
-      // Ignore if typing inside textarea or inputs
-      if (["TEXTAREA", "INPUT"].includes(document.activeElement.tagName)) {
+      // Ignore if typing inside textarea or inputs, or while viewing summary
+      const activeEl = document.activeElement;
+      if ((activeEl && ["TEXTAREA", "INPUT"].includes(activeEl.tagName)) || this.isSummaryView) {
         return;
       }
 
@@ -1888,18 +2003,37 @@ class QuizEngine {
       } else if (e.key === "ArrowRight") {
         this.nextQuestion();
       } else if (e.key === "Enter") {
+        const navIds = ["prevBtn", "nextBtn", "finishTopBtn"];
+        if (activeEl && navIds.includes(activeEl.id)) {
+          return;
+        }
         if (!this.userAnswers[this.currentIndex]?.checked) {
+          e.preventDefault();
           this.checkCurrentAnswer();
         }
       } else {
+        if (e.ctrlKey || e.metaKey || e.altKey) {
+          return;
+        }
+
         const q = this.questions[this.currentIndex];
         const state = this.userAnswers[this.currentIndex];
+        const isTrueFalse = Boolean(q && (q.type === "true_false" || q.type === "tf"));
+        const itemCount = isTrueFalse
+          ? this.getStatements(q).length
+          : (q && q.options ? q.options.length : 0);
 
         // Number keys: '1' -> 0, '2' -> 1, ...
         if (["1", "2", "3", "4", "5", "6", "7", "8", "9"].includes(e.key)) {
           const optIdx = parseInt(e.key, 10) - 1;
-          if (q && q.options && optIdx < q.options.length) {
-            this.handleOptionSelect(q, state, optIdx);
+          if (optIdx < itemCount) {
+            if (isTrueFalse) {
+              if (!e.repeat) {
+                this.toggleTrueFalseStatement(q, state, optIdx);
+              }
+            } else {
+              this.handleOptionSelect(q, state, optIdx);
+            }
           }
           return;
         }
@@ -1907,14 +2041,20 @@ class QuizEngine {
         // Letter keys: A/a -> 0, B/b -> 1, C/c -> 2, D/d -> 3, E/e -> 4, etc.
         const letter = e.key.toUpperCase();
         const letterMap = { A: 0, B: 1, C: 2, D: 3, E: 4 };
-        if (q && q.options && q.options.length > 5) {
+        if (itemCount > 5) {
           letterMap["F"] = 5;
         }
 
         if (letter in letterMap) {
           const optIdx = letterMap[letter];
-          if (q && q.options && optIdx < q.options.length) {
-            this.handleOptionSelect(q, state, optIdx);
+          if (optIdx < itemCount) {
+            if (isTrueFalse) {
+              if (!e.repeat) {
+                this.toggleTrueFalseStatement(q, state, optIdx);
+              }
+            } else {
+              this.handleOptionSelect(q, state, optIdx);
+            }
           }
         } else if (letter === "F") {
           this.toggleFlag(this.currentIndex);

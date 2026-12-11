@@ -38,6 +38,22 @@ build/
 coverage/
 .temp/
 .tmp/
+*.tmp
+*.bak
+.cache/
+
+# AI Tooling & Knowledge Graph
+graphify-out/
+.graphify_*
+.antigravity/
+.claude/
+.cursor/
+
+# Python & Local Tooling Caches
+__pycache__/
+*.py[cod]
+.venv/
+venv/
 
 # Dev stuff
 developmentDirection.txt

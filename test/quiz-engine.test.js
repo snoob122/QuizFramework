@@ -463,4 +463,232 @@ assert(quizDataReport.score >= 90, `quiz-data.js must achieve score >= 90, got $
 assert(quizDataReport.grade === "A" || quizDataReport.grade === "A+", `Grade must be A or A+, got ${quizDataReport.grade}`);
 console.log(`  ✓ Quality Assurance Benchmark verified: quiz-data.js scored ${quizDataReport.score}/100 [Grade: ${quizDataReport.grade}].`);
 
+// 20. Test Multi-Choice Mouse Click + Enter Submission Regression (QuizEngine)
+function createOptionEl(optIdx) {
+  const listeners = {};
+  const attrs = { "data-opt-index": String(optIdx), "aria-checked": "false" };
+  return {
+    tagName: "DIV",
+    classList: {
+      toggle() {}
+    },
+    getAttribute(name) {
+      return attrs[name] ?? null;
+    },
+    setAttribute(name, val) {
+      attrs[name] = String(val);
+    },
+    addEventListener(type, fn) {
+      (listeners[type] ||= []).push(fn);
+    },
+    dispatch(type, event = {}) {
+      (listeners[type] || []).forEach((fn) => fn(event));
+    }
+  };
+}
+
+function createQuizEngineHarness(initialIndex = 1) {
+  const engineCode = fs.readFileSync(path.join(baseDir, "js/quiz-engine.js"), "utf-8");
+  const winListeners = {};
+  const optionEls = [];
+  const alerts = [];
+  const workspaceEl = { innerHTML: "", scrollTop: 0 };
+
+  const testDocument = {
+    body: { tagName: "BODY", classList: { toggle() {}, add() {}, remove() {} } },
+    activeElement: null,
+    getElementById(id) {
+      return id === "workspaceArea" ? workspaceEl : null;
+    },
+    querySelectorAll(sel) {
+      return sel === ".option-item" ? optionEls : [];
+    }
+  };
+  testDocument.activeElement = testDocument.body;
+
+  const testWindow = {
+    QUIZ_CONFIG: mockWindow.QUIZ_CONFIG,
+    QUIZ_QUESTIONS: mockWindow.QUIZ_QUESTIONS,
+    innerWidth: 1280,
+    addEventListener(type, fn) {
+      (winListeners[type] ||= []).push(fn);
+    },
+    dispatchWindow(type, event) {
+      (winListeners[type] || []).forEach((fn) => fn(event));
+    }
+  };
+
+  const QuizEngineClass = new Function(
+    "window",
+    "document",
+    "localStorage",
+    "alert",
+    `${engineCode}\nreturn QuizEngine;`
+  )(testWindow, testDocument, { getItem: () => null, setItem() {} }, (msg) => alerts.push(msg));
+
+  const engine = new QuizEngineClass();
+  engine.renderQuestion = (idx) => {
+    engine.isSummaryView = false;
+    engine.currentIndex = idx;
+    const q = engine.questions[idx];
+    const state = engine.userAnswers[idx];
+    optionEls.length = 0;
+    (q.options || []).forEach((_, i) => optionEls.push(createOptionEl(i)));
+    engine.bindQuestionEvents(q, state);
+  };
+
+  engine.setupGlobalEvents();
+  engine.renderQuestion(initialIndex);
+
+  function pressKey(key, extra = {}) {
+    const evt = {
+      key,
+      repeat: Boolean(extra.repeat),
+      defaultPrevented: false,
+      propagationStopped: false,
+      preventDefault() {
+        this.defaultPrevented = true;
+      },
+      stopPropagation() {
+        this.propagationStopped = true;
+      }
+    };
+    const target = testDocument.activeElement;
+    if (target && typeof target.dispatch === "function") {
+      target.dispatch("keydown", evt);
+    }
+    if (!evt.propagationStopped) {
+      testWindow.dispatchWindow("keydown", evt);
+    }
+    return evt;
+  }
+
+  function clickOption(optIdx) {
+    const el = optionEls[optIdx];
+    testDocument.activeElement = el; // Mimic browser focusing tabindex="0" option on click
+    el.dispatch("click", { target: el });
+  }
+
+  return { engine, optionEls, mockDocument: testDocument, alerts, clickOption, pressKey };
+}
+
+// Scenario A: Mouse/trackpad clicks multiple answers, then presses Enter -> last choice MUST stay selected
+const multiIdx = mockWindow.QUIZ_QUESTIONS.findIndex((q) => q.type === "multiple");
+assert(multiIdx !== -1, "Must locate a multiple-choice question in quiz-data.js");
+
+const h1 = createQuizEngineHarness(multiIdx);
+const expectedCorrect = [...h1.engine.questions[multiIdx].correct].sort((a, b) => a - b);
+expectedCorrect.forEach((optIdx) => h1.clickOption(optIdx));
+assert.strictEqual(
+  h1.mockDocument.activeElement,
+  h1.optionEls[expectedCorrect[expectedCorrect.length - 1]],
+  "Last clicked option must hold focus like in browser"
+);
+const enterEvt = h1.pressKey("Enter");
+assert.strictEqual(enterEvt.defaultPrevented, true, "Enter submit should call preventDefault");
+assert.deepStrictEqual(
+  h1.engine.userAnswers[multiIdx].selectedOptions,
+  expectedCorrect,
+  "Pressing Enter after mouse clicks must keep all chosen options selected"
+);
+assert.strictEqual(h1.engine.userAnswers[multiIdx].checked, true, "Enter must submit and check the question");
+assert.strictEqual(h1.engine.userAnswers[multiIdx].isCorrect, true, "Submitted multi-choice answer must be graded correct");
+assert.strictEqual(h1.alerts.length, 0, "Should not trigger empty-selection alert");
+
+// Scenario B: Single option clicked in multi-choice + Enter -> must NOT unselect that option or alert
+const h2 = createQuizEngineHarness(multiIdx);
+h2.clickOption(expectedCorrect[0]);
+h2.pressKey("Enter");
+assert.deepStrictEqual(h2.engine.userAnswers[multiIdx].selectedOptions, [expectedCorrect[0]]);
+assert.strictEqual(h2.engine.userAnswers[multiIdx].checked, true);
+assert.strictEqual(h2.alerts.length, 0);
+
+// Scenario C: Keyboard Tab + Spacebar toggles focused option (ignoring repeats), Enter submits
+const h3 = createQuizEngineHarness(multiIdx);
+expectedCorrect.forEach((optIdx, idx) => {
+  h3.mockDocument.activeElement = h3.optionEls[optIdx];
+  const spaceEvt = h3.pressKey(" ");
+  if (idx === 0) {
+    assert.strictEqual(spaceEvt.defaultPrevented, true, "Space on option must prevent page scroll");
+    h3.pressKey(" ", { repeat: true }); // Held key must not flicker-unselect
+  }
+});
+h3.pressKey("Enter");
+assert.deepStrictEqual(h3.engine.userAnswers[multiIdx].selectedOptions, expectedCorrect);
+assert.strictEqual(h3.engine.userAnswers[multiIdx].isCorrect, true);
+
+// Scenario D: Full keybinds (A-E + Enter) still select and submit identically
+const h4 = createQuizEngineHarness(multiIdx);
+const letters = ["A", "B", "C", "D", "E", "F"];
+expectedCorrect.forEach((optIdx) => h4.pressKey(letters[optIdx].toLowerCase()));
+h4.pressKey("Enter");
+assert.deepStrictEqual(h4.engine.userAnswers[multiIdx].selectedOptions, expectedCorrect);
+assert.strictEqual(h4.engine.userAnswers[multiIdx].checked, true);
+assert.strictEqual(h4.engine.userAnswers[multiIdx].isCorrect, true);
+
+// Scenario E: Mixed mouse click + keyboard shortcut + Enter keeps clicked option selected
+const h5 = createQuizEngineHarness(multiIdx);
+h5.clickOption(expectedCorrect[0]); // Leaves focus on first clicked option
+expectedCorrect.slice(1).forEach((optIdx) => h5.pressKey(letters[optIdx].toLowerCase()));
+h5.pressKey("Enter");
+assert.deepStrictEqual(h5.engine.userAnswers[multiIdx].selectedOptions, expectedCorrect);
+assert.strictEqual(h5.engine.userAnswers[multiIdx].checked, true);
+assert.strictEqual(h5.engine.userAnswers[multiIdx].isCorrect, true);
+
+// Scenario F: Focused navigation button (#nextBtn) or Summary View ignores Enter check shortcut
+const h6 = createQuizEngineHarness(multiIdx);
+h6.mockDocument.activeElement = { tagName: "BUTTON", id: "nextBtn" };
+const navEnterEvt = h6.pressKey("Enter");
+assert.strictEqual(navEnterEvt.defaultPrevented, false, "Enter on #nextBtn should defer to native button click");
+assert.strictEqual(h6.engine.userAnswers[multiIdx].checked, false);
+
+h6.mockDocument.activeElement = h6.mockDocument.body;
+h6.engine.isSummaryView = true;
+h6.pressKey("Enter");
+assert.strictEqual(h6.engine.userAnswers[multiIdx].checked, false, "Enter on Summary view must not check hidden question");
+assert.strictEqual(h6.alerts.length, 0);
+
+console.log("  ✓ Multi-choice mouse click + Enter and keyboard Space/keybind submission verified.");
+
+// 21. Test True/False Statement Keybind Toggling (fresh -> True -> False -> True)
+const tfIdx = mockWindow.QUIZ_QUESTIONS.findIndex((q) => q.type === "true_false" || q.type === "tf");
+assert(tfIdx !== -1, "Must locate a true_false question in quiz-data.js");
+
+const hTf = createQuizEngineHarness(tfIdx);
+const tfState = hTf.engine.userAnswers[tfIdx];
+
+// Fresh statement A: pressing 'a' sets True
+hTf.pressKey("a");
+assert.strictEqual(tfState.tfAnswers[0], true, "First press on fresh statement A must set True");
+
+// Pressing 'a' again toggles True -> False
+hTf.pressKey("a");
+assert.strictEqual(tfState.tfAnswers[0], false, "Second press on statement A must toggle to False");
+
+// Pressing '1' toggles False -> True
+hTf.pressKey("1");
+assert.strictEqual(tfState.tfAnswers[0], true, "Pressing '1' on statement A must toggle back to True");
+
+// Key repeat must not flicker-toggle
+hTf.pressKey("a", { repeat: true });
+assert.strictEqual(tfState.tfAnswers[0], true, "Repeated keydown must not toggle statement");
+
+// Out-of-bounds key (e.g. 'e' when only 3 statements) must be ignored
+hTf.pressKey("e");
+assert.strictEqual(tfState.tfAnswers[4], undefined, "Out-of-bounds statement key must not write state");
+
+// Complete B (False) and C (True), then Enter to check
+hTf.pressKey("b"); // True
+hTf.pressKey("b"); // False
+hTf.pressKey("c"); // True
+hTf.pressKey("Enter");
+assert.strictEqual(tfState.checked, true, "Enter must check True/False question");
+assert.strictEqual(tfState.isCorrect, true, "Toggled True/False answers [true, false, true] must grade correct");
+
+// Pressing 'a' after check must not mutate locked state
+hTf.pressKey("a");
+assert.strictEqual(tfState.tfAnswers[0], true, "Keybind must not mutate statement after checking");
+
+console.log("  ✓ True/False statement keybind toggling (fresh -> True -> False) verified.");
+
 console.log("\n🎉 ALL TESTS PASSED SUCCESSFULLY! QuizFramework is 100% verified and bug-free.\n");

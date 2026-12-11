@@ -1,0 +1,533 @@
+/**
+ * QuizFramework Design Tokens & Extensible Theme Architecture
+ * Aesthetic: Scholarly Editorial Atelier
+ *
+ * Architecture:
+ *  - Tier 1: Mode Pairs (--qf-*-light / --qf-*-dark)
+ *  - Tier 2: Semantic Tokens resolved via light-dark(), @media (prefers-color-scheme), and [data-theme]
+ *  - Tier 3: Extensible Theme Variants via [data-theme][data-theme-variant="<name>"]
+ *
+ * Adding a new variant:
+ *  1. Add a selector block for [data-theme="light"][data-theme-variant="my-variant"]
+ *     and/or [data-theme="dark"][data-theme-variant="my-variant"] overriding semantic tokens.
+ *  2. Optionally register it with window.QuizTheme.registerVariant("my-variant", { label: "..." }).
+ */
+
+:root {
+  /* Native UI & FOUC-safe root color-scheme */
+  color-scheme: light dark;
+
+  /* =========================================================================
+     Typography & Layout Scale Tokens (Theme-invariant)
+     ========================================================================= */
+  --font-serif: "Newsreader", Georgia, "Times New Roman", serif;
+  --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+  /* Radii */
+  --radius-xs: 6px;
+  --radius-sm: 10px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --radius-xl: 20px;
+  --radius-pill: 9999px;
+
+  /* Spacing Scale (4px base) */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-7: 28px;
+  --space-8: 32px;
+  --space-9: 36px;
+  --space-10: 44px;
+
+  /* Layout Dimensions */
+  --sidebar-width: 276px;
+  --header-height: 54px;
+  --content-max-width: 820px;
+
+  /* Z-index Scale */
+  --z-base: 1;
+  --z-sidebar: 40;
+  --z-topbar: 80;
+  --z-backdrop: 140;
+  --z-drawer: 150;
+  --z-pause: 180;
+  --z-modal: 220;
+
+  /* Motion Tokens */
+  --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --dur-fast: 140ms;
+  --dur-base: 220ms;
+  --dur-slow: 360ms;
+  --dur-theme: 240ms;
+
+  /* =========================================================================
+     Tier 1: Mode Pairs (Raw Light & Dark Palette Values)
+     ========================================================================= */
+  /* Canvas & Surfaces */
+  --qf-bg-canvas-light: #f6f4ef;
+  --qf-bg-canvas-dark: #111214;
+
+  --qf-bg-card-light: #ffffff;
+  --qf-bg-card-dark: #181a1e;
+
+  --qf-bg-recessed-light: #efece5;
+  --qf-bg-recessed-dark: #202328;
+
+  --qf-bg-subtle-light: #faf8f4;
+  --qf-bg-subtle-dark: #14161a;
+
+  --qf-bg-hover-light: #e7e2d8;
+  --qf-bg-hover-dark: #282c33;
+
+  --qf-bg-active-light: #ded8cc;
+  --qf-bg-active-dark: #323741;
+
+  --qf-bg-code-light: #f2efe8;
+  --qf-bg-code-dark: #0c0d10;
+
+  --qf-bg-backdrop-light: rgba(24, 24, 27, 0.42);
+  --qf-bg-backdrop-dark: rgba(5, 6, 8, 0.72);
+
+  /* Ink / Typography */
+  --qf-ink-primary-light: #18181b;
+  --qf-ink-primary-dark: #f2efe9;
+
+  --qf-ink-secondary-light: #52525b;
+  --qf-ink-secondary-dark: #a3a8b2;
+
+  --qf-ink-muted-light: #71717a;
+  --qf-ink-muted-dark: #7c828e;
+
+  /* Borders */
+  --qf-border-subtle-light: #e4dfd4;
+  --qf-border-subtle-dark: rgba(255, 255, 255, 0.08);
+
+  --qf-border-strong-light: #cfc8ba;
+  --qf-border-strong-dark: rgba(255, 255, 255, 0.16);
+
+  /* Signature Accent (Deep Scholarly Teal -> Warm Seafoam Teal in Dark) */
+  --qf-accent-light: #0f5c6e;
+  --qf-accent-dark: #38b2ac;
+
+  --qf-accent-hover-light: #0b4654;
+  --qf-accent-hover-dark: #4fd1c5;
+
+  --qf-accent-ink-light: #ffffff;
+  --qf-accent-ink-dark: #06191b;
+
+  --qf-accent-soft-light: rgba(15, 92, 110, 0.08);
+  --qf-accent-soft-dark: rgba(56, 178, 172, 0.13);
+
+  --qf-accent-border-light: rgba(15, 92, 110, 0.34);
+  --qf-accent-border-dark: rgba(56, 178, 172, 0.42);
+
+  /* Semantic Status Colors */
+  --qf-status-success-light: #15803d;
+  --qf-status-success-dark: #34d399;
+  --qf-status-success-bg-light: rgba(21, 128, 61, 0.09);
+  --qf-status-success-bg-dark: rgba(52, 211, 153, 0.12);
+  --qf-status-success-border-light: rgba(21, 128, 61, 0.36);
+  --qf-status-success-border-dark: rgba(52, 211, 153, 0.42);
+  --qf-status-success-ink-light: #ffffff;
+  --qf-status-success-ink-dark: #052e1c;
+
+  --qf-status-danger-light: #be123c;
+  --qf-status-danger-dark: #fb7185;
+  --qf-status-danger-bg-light: rgba(190, 18, 60, 0.08);
+  --qf-status-danger-bg-dark: rgba(251, 113, 133, 0.12);
+  --qf-status-danger-border-light: rgba(190, 18, 60, 0.34);
+  --qf-status-danger-border-dark: rgba(251, 113, 133, 0.42);
+  --qf-status-danger-ink-light: #ffffff;
+  --qf-status-danger-ink-dark: #2c0610;
+
+  --qf-status-warning-light: #b45309;
+  --qf-status-warning-dark: #fbbf24;
+  --qf-status-warning-bg-light: rgba(180, 83, 9, 0.09);
+  --qf-status-warning-bg-dark: rgba(251, 191, 36, 0.12);
+  --qf-status-warning-border-light: rgba(180, 83, 9, 0.34);
+  --qf-status-warning-border-dark: rgba(251, 191, 36, 0.42);
+  --qf-status-warning-ink-light: #ffffff;
+  --qf-status-warning-ink-dark: #241602;
+
+  --qf-status-info-light: #3730a3;
+  --qf-status-info-dark: #a5b4fc;
+  --qf-status-info-bg-light: rgba(55, 48, 163, 0.08);
+  --qf-status-info-bg-dark: rgba(165, 180, 252, 0.12);
+  --qf-status-info-border-light: rgba(55, 48, 163, 0.28);
+  --qf-status-info-border-dark: rgba(165, 180, 252, 0.34);
+
+  /* Paper / Studio Elevation Shadows */
+  --qf-shadow-sm-light: 0 1px 2px rgba(24, 24, 27, 0.05), 0 1px 3px rgba(24, 24, 27, 0.03);
+  --qf-shadow-sm-dark: 0 1px 3px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.04);
+
+  --qf-shadow-md-light: 0 4px 14px rgba(24, 24, 27, 0.06), 0 1px 3px rgba(24, 24, 27, 0.04);
+  --qf-shadow-md-dark: 0 8px 24px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+
+  --qf-shadow-lg-light: 0 16px 40px rgba(24, 24, 27, 0.1), 0 2px 6px rgba(24, 24, 27, 0.04);
+  --qf-shadow-lg-dark: 0 20px 52px rgba(0, 0, 0, 0.58), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+
+  /* Subtle Architectural Dot Texture */
+  --qf-canvas-dot-light: rgba(24, 24, 27, 0.045);
+  --qf-canvas-dot-dark: rgba(255, 255, 255, 0.035);
+
+  /* Scrollbars */
+  --qf-scroll-thumb-light: #c8c1b4;
+  --qf-scroll-thumb-dark: #3a3f4a;
+  --qf-scroll-track-light: #efece5;
+  --qf-scroll-track-dark: #181a1e;
+
+  /* =========================================================================
+     Tier 2: Semantic Tokens (Default light fallback + @media + light-dark())
+     ========================================================================= */
+  --bg-canvas: var(--qf-bg-canvas-light);
+  --bg-card: var(--qf-bg-card-light);
+  --bg-recessed: var(--qf-bg-recessed-light);
+  --bg-subtle: var(--qf-bg-subtle-light);
+  --bg-hover: var(--qf-bg-hover-light);
+  --bg-active: var(--qf-bg-active-light);
+  --bg-code: var(--qf-bg-code-light);
+  --bg-backdrop: var(--qf-bg-backdrop-light);
+
+  --ink-primary: var(--qf-ink-primary-light);
+  --ink-secondary: var(--qf-ink-secondary-light);
+  --ink-muted: var(--qf-ink-muted-light);
+
+  --border-subtle: var(--qf-border-subtle-light);
+  --border-strong: var(--qf-border-strong-light);
+
+  --accent: var(--qf-accent-light);
+  --accent-hover: var(--qf-accent-hover-light);
+  --accent-ink: var(--qf-accent-ink-light);
+  --accent-soft: var(--qf-accent-soft-light);
+  --accent-border: var(--qf-accent-border-light);
+  --border-focus: var(--accent);
+
+  --status-success: var(--qf-status-success-light);
+  --status-success-bg: var(--qf-status-success-bg-light);
+  --status-success-border: var(--qf-status-success-border-light);
+  --status-success-ink: var(--qf-status-success-ink-light);
+
+  --status-danger: var(--qf-status-danger-light);
+  --status-danger-bg: var(--qf-status-danger-bg-light);
+  --status-danger-border: var(--qf-status-danger-border-light);
+  --status-danger-ink: var(--qf-status-danger-ink-light);
+
+  --status-warning: var(--qf-status-warning-light);
+  --status-warning-bg: var(--qf-status-warning-bg-light);
+  --status-warning-border: var(--qf-status-warning-border-light);
+  --status-warning-ink: var(--qf-status-warning-ink-light);
+
+  --status-info: var(--qf-status-info-light);
+  --status-info-bg: var(--qf-status-info-bg-light);
+  --status-info-border: var(--qf-status-info-border-light);
+
+  --shadow-sm: var(--qf-shadow-sm-light);
+  --shadow-md: var(--qf-shadow-md-light);
+  --shadow-lg: var(--qf-shadow-lg-light);
+
+  --canvas-dot: var(--qf-canvas-dot-light);
+  --scrollbar-thumb: var(--qf-scroll-thumb-light);
+  --scrollbar-track: var(--qf-scroll-track-light);
+}
+
+/* Fallback for browsers without light-dark() when OS is dark */
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg-canvas: var(--qf-bg-canvas-dark);
+    --bg-card: var(--qf-bg-card-dark);
+    --bg-recessed: var(--qf-bg-recessed-dark);
+    --bg-subtle: var(--qf-bg-subtle-dark);
+    --bg-hover: var(--qf-bg-hover-dark);
+    --bg-active: var(--qf-bg-active-dark);
+    --bg-code: var(--qf-bg-code-dark);
+    --bg-backdrop: var(--qf-bg-backdrop-dark);
+
+    --ink-primary: var(--qf-ink-primary-dark);
+    --ink-secondary: var(--qf-ink-secondary-dark);
+    --ink-muted: var(--qf-ink-muted-dark);
+
+    --border-subtle: var(--qf-border-subtle-dark);
+    --border-strong: var(--qf-border-strong-dark);
+
+    --accent: var(--qf-accent-dark);
+    --accent-hover: var(--qf-accent-hover-dark);
+    --accent-ink: var(--qf-accent-ink-dark);
+    --accent-soft: var(--qf-accent-soft-dark);
+    --accent-border: var(--qf-accent-border-dark);
+
+    --status-success: var(--qf-status-success-dark);
+    --status-success-bg: var(--qf-status-success-bg-dark);
+    --status-success-border: var(--qf-status-success-border-dark);
+    --status-success-ink: var(--qf-status-success-ink-dark);
+
+    --status-danger: var(--qf-status-danger-dark);
+    --status-danger-bg: var(--qf-status-danger-bg-dark);
+    --status-danger-border: var(--qf-status-danger-border-dark);
+    --status-danger-ink: var(--qf-status-danger-ink-dark);
+
+    --status-warning: var(--qf-status-warning-dark);
+    --status-warning-bg: var(--qf-status-warning-bg-dark);
+    --status-warning-border: var(--qf-status-warning-border-dark);
+    --status-warning-ink: var(--qf-status-warning-ink-dark);
+
+    --status-info: var(--qf-status-info-dark);
+    --status-info-bg: var(--qf-status-info-bg-dark);
+    --status-info-border: var(--qf-status-info-border-dark);
+
+    --shadow-sm: var(--qf-shadow-sm-dark);
+    --shadow-md: var(--qf-shadow-md-dark);
+    --shadow-lg: var(--qf-shadow-lg-dark);
+
+    --canvas-dot: var(--qf-canvas-dot-dark);
+    --scrollbar-thumb: var(--qf-scroll-thumb-dark);
+    --scrollbar-track: var(--qf-scroll-track-dark);
+  }
+}
+
+/* Modern light-dark() resolution (automatically follows color-scheme on :root) */
+@supports (color: light-dark(white, black)) {
+  :root {
+    --bg-canvas: light-dark(var(--qf-bg-canvas-light), var(--qf-bg-canvas-dark));
+    --bg-card: light-dark(var(--qf-bg-card-light), var(--qf-bg-card-dark));
+    --bg-recessed: light-dark(var(--qf-bg-recessed-light), var(--qf-bg-recessed-dark));
+    --bg-subtle: light-dark(var(--qf-bg-subtle-light), var(--qf-bg-subtle-dark));
+    --bg-hover: light-dark(var(--qf-bg-hover-light), var(--qf-bg-hover-dark));
+    --bg-active: light-dark(var(--qf-bg-active-light), var(--qf-bg-active-dark));
+    --bg-code: light-dark(var(--qf-bg-code-light), var(--qf-bg-code-dark));
+    --bg-backdrop: light-dark(var(--qf-bg-backdrop-light), var(--qf-bg-backdrop-dark));
+
+    --ink-primary: light-dark(var(--qf-ink-primary-light), var(--qf-ink-primary-dark));
+    --ink-secondary: light-dark(var(--qf-ink-secondary-light), var(--qf-ink-secondary-dark));
+    --ink-muted: light-dark(var(--qf-ink-muted-light), var(--qf-ink-muted-dark));
+
+    --border-subtle: light-dark(var(--qf-border-subtle-light), var(--qf-border-subtle-dark));
+    --border-strong: light-dark(var(--qf-border-strong-light), var(--qf-border-strong-dark));
+
+    --accent: light-dark(var(--qf-accent-light), var(--qf-accent-dark));
+    --accent-hover: light-dark(var(--qf-accent-hover-light), var(--qf-accent-hover-dark));
+    --accent-ink: light-dark(var(--qf-accent-ink-light), var(--qf-accent-ink-dark));
+    --accent-soft: light-dark(var(--qf-accent-soft-light), var(--qf-accent-soft-dark));
+    --accent-border: light-dark(var(--qf-accent-border-light), var(--qf-accent-border-dark));
+
+    --status-success: light-dark(var(--qf-status-success-light), var(--qf-status-success-dark));
+    --status-success-bg: light-dark(var(--qf-status-success-bg-light), var(--qf-status-success-bg-dark));
+    --status-success-border: light-dark(var(--qf-status-success-border-light), var(--qf-status-success-border-dark));
+    --status-success-ink: light-dark(var(--qf-status-success-ink-light), var(--qf-status-success-ink-dark));
+
+    --status-danger: light-dark(var(--qf-status-danger-light), var(--qf-status-danger-dark));
+    --status-danger-bg: light-dark(var(--qf-status-danger-bg-light), var(--qf-status-danger-bg-dark));
+    --status-danger-border: light-dark(var(--qf-status-danger-border-light), var(--qf-status-danger-border-dark));
+    --status-danger-ink: light-dark(var(--qf-status-danger-ink-light), var(--qf-status-danger-ink-dark));
+
+    --status-warning: light-dark(var(--qf-status-warning-light), var(--qf-status-warning-dark));
+    --status-warning-bg: light-dark(var(--qf-status-warning-bg-light), var(--qf-status-warning-bg-dark));
+    --status-warning-border: light-dark(var(--qf-status-warning-border-light), var(--qf-status-warning-border-dark));
+    --status-warning-ink: light-dark(var(--qf-status-warning-ink-light), var(--qf-status-warning-ink-dark));
+
+    --status-info: light-dark(var(--qf-status-info-light), var(--qf-status-info-dark));
+    --status-info-bg: light-dark(var(--qf-status-info-bg-light), var(--qf-status-info-bg-dark));
+    --status-info-border: light-dark(var(--qf-status-info-border-light), var(--qf-status-info-border-dark));
+
+    --canvas-dot: light-dark(var(--qf-canvas-dot-light), var(--qf-canvas-dot-dark));
+    --scrollbar-thumb: light-dark(var(--qf-scroll-thumb-light), var(--qf-scroll-thumb-dark));
+    --scrollbar-track: light-dark(var(--qf-scroll-track-light), var(--qf-scroll-track-dark));
+  }
+}
+
+/* Reflect <meta name="color-scheme"> and [data-theme] overrides back into CSS */
+:root:has(> head > meta[name="color-scheme"][content="light"]),
+[data-theme="light"] {
+  color-scheme: light;
+  --bg-canvas: var(--qf-bg-canvas-light);
+  --bg-card: var(--qf-bg-card-light);
+  --bg-recessed: var(--qf-bg-recessed-light);
+  --bg-subtle: var(--qf-bg-subtle-light);
+  --bg-hover: var(--qf-bg-hover-light);
+  --bg-active: var(--qf-bg-active-light);
+  --bg-code: var(--qf-bg-code-light);
+  --bg-backdrop: var(--qf-bg-backdrop-light);
+
+  --ink-primary: var(--qf-ink-primary-light);
+  --ink-secondary: var(--qf-ink-secondary-light);
+  --ink-muted: var(--qf-ink-muted-light);
+
+  --border-subtle: var(--qf-border-subtle-light);
+  --border-strong: var(--qf-border-strong-light);
+
+  --accent: var(--qf-accent-light);
+  --accent-hover: var(--qf-accent-hover-light);
+  --accent-ink: var(--qf-accent-ink-light);
+  --accent-soft: var(--qf-accent-soft-light);
+  --accent-border: var(--qf-accent-border-light);
+
+  --status-success: var(--qf-status-success-light);
+  --status-success-bg: var(--qf-status-success-bg-light);
+  --status-success-border: var(--qf-status-success-border-light);
+  --status-success-ink: var(--qf-status-success-ink-light);
+
+  --status-danger: var(--qf-status-danger-light);
+  --status-danger-bg: var(--qf-status-danger-bg-light);
+  --status-danger-border: var(--qf-status-danger-border-light);
+  --status-danger-ink: var(--qf-status-danger-ink-light);
+
+  --status-warning: var(--qf-status-warning-light);
+  --status-warning-bg: var(--qf-status-warning-bg-light);
+  --status-warning-border: var(--qf-status-warning-border-light);
+  --status-warning-ink: var(--qf-status-warning-ink-light);
+
+  --status-info: var(--qf-status-info-light);
+  --status-info-bg: var(--qf-status-info-bg-light);
+  --status-info-border: var(--qf-status-info-border-light);
+
+  --shadow-sm: var(--qf-shadow-sm-light);
+  --shadow-md: var(--qf-shadow-md-light);
+  --shadow-lg: var(--qf-shadow-lg-light);
+
+  --canvas-dot: var(--qf-canvas-dot-light);
+  --scrollbar-thumb: var(--qf-scroll-thumb-light);
+  --scrollbar-track: var(--qf-scroll-track-light);
+}
+
+:root:has(> head > meta[name="color-scheme"][content="dark"]),
+[data-theme="dark"] {
+  color-scheme: dark;
+  --bg-canvas: var(--qf-bg-canvas-dark);
+  --bg-card: var(--qf-bg-card-dark);
+  --bg-recessed: var(--qf-bg-recessed-dark);
+  --bg-subtle: var(--qf-bg-subtle-dark);
+  --bg-hover: var(--qf-bg-hover-dark);
+  --bg-active: var(--qf-bg-active-dark);
+  --bg-code: var(--qf-bg-code-dark);
+  --bg-backdrop: var(--qf-bg-backdrop-dark);
+
+  --ink-primary: var(--qf-ink-primary-dark);
+  --ink-secondary: var(--qf-ink-secondary-dark);
+  --ink-muted: var(--qf-ink-muted-dark);
+
+  --border-subtle: var(--qf-border-subtle-dark);
+  --border-strong: var(--qf-border-strong-dark);
+
+  --accent: var(--qf-accent-dark);
+  --accent-hover: var(--qf-accent-hover-dark);
+  --accent-ink: var(--qf-accent-ink-dark);
+  --accent-soft: var(--qf-accent-soft-dark);
+  --accent-border: var(--qf-accent-border-dark);
+
+  --status-success: var(--qf-status-success-dark);
+  --status-success-bg: var(--qf-status-success-bg-dark);
+  --status-success-border: var(--qf-status-success-border-dark);
+  --status-success-ink: var(--qf-status-success-ink-dark);
+
+  --status-danger: var(--qf-status-danger-dark);
+  --status-danger-bg: var(--qf-status-danger-bg-dark);
+  --status-danger-border: var(--qf-status-danger-border-dark);
+  --status-danger-ink: var(--qf-status-danger-ink-dark);
+
+  --status-warning: var(--qf-status-warning-dark);
+  --status-warning-bg: var(--qf-status-warning-bg-dark);
+  --status-warning-border: var(--qf-status-warning-border-dark);
+  --status-warning-ink: var(--qf-status-warning-ink-dark);
+
+  --status-info: var(--qf-status-info-dark);
+  --status-info-bg: var(--qf-status-info-bg-dark);
+  --status-info-border: var(--qf-status-info-border-dark);
+
+  --shadow-sm: var(--qf-shadow-sm-dark);
+  --shadow-md: var(--qf-shadow-md-dark);
+  --shadow-lg: var(--qf-shadow-lg-dark);
+
+  --canvas-dot: var(--qf-canvas-dot-dark);
+  --scrollbar-thumb: var(--qf-scroll-thumb-dark);
+  --scrollbar-track: var(--qf-scroll-track-dark);
+}
+
+/* =========================================================================
+   Tier 3: Extensible Theme Variants
+   Activate via document.documentElement.setAttribute("data-theme-variant", "...")
+   or window.QuizTheme.setVariant("...")
+   ========================================================================= */
+[data-theme="light"][data-theme-variant="sepia"] {
+  --bg-canvas: #f2ead9;
+  --bg-card: #fbf7ee;
+  --bg-recessed: #e8dec9;
+  --bg-subtle: #f5efe2;
+  --bg-hover: #dfd3ba;
+  --border-subtle: #dcd0b8;
+  --border-strong: #bfb092;
+  --ink-primary: #2b2118;
+  --ink-secondary: #5c4b3b;
+  --ink-muted: #7d6a56;
+  --accent: #8c3b20;
+  --accent-hover: #702e18;
+  --accent-ink: #ffffff;
+  --accent-soft: rgba(140, 59, 32, 0.09);
+  --accent-border: rgba(140, 59, 32, 0.35);
+}
+
+[data-theme="dark"][data-theme-variant="midnight"] {
+  --bg-canvas: #0b101b;
+  --bg-card: #121a2b;
+  --bg-recessed: #192338;
+  --bg-subtle: #0f1625;
+  --bg-hover: #212e47;
+  --border-subtle: rgba(186, 210, 255, 0.1);
+  --border-strong: rgba(186, 210, 255, 0.2);
+  --ink-primary: #edf2ff;
+  --ink-secondary: #9eb0cf;
+  --ink-muted: #7386a8;
+  --accent: #60a5fa;
+  --accent-hover: #93c5fd;
+  --accent-ink: #071326;
+  --accent-soft: rgba(96, 165, 250, 0.14);
+  --accent-border: rgba(96, 165, 250, 0.42);
+}
+
+/* =========================================================================
+   Native Browser UI Theming & Forced Colors Accessibility
+   ========================================================================= */
+html {
+  accent-color: var(--accent);
+}
+
+::selection {
+  background: var(--accent-soft);
+  color: var(--ink-primary);
+}
+
+/* Do NOT transition scrollbar-color (prevents WebKit flicker) */
+:root {
+  scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+}
+
+@supports not (scrollbar-color: auto) {
+  ::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: var(--scrollbar-thumb);
+    border-radius: 999px;
+  }
+  ::-webkit-scrollbar-track {
+    background: var(--scrollbar-track);
+  }
+}
+
+@media (forced-colors: active) {
+  :root {
+    --border-subtle: ButtonText;
+    --border-strong: ButtonText;
+    --border-focus: Highlight;
+  }
+  .option-item.selected,
+  .q-btn.active,
+  .tf-toggle-btn.selected {
+    outline: 2px solid Highlight;
+  }
+}
