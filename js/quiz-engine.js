@@ -668,14 +668,14 @@ class QuizEngine {
 
     // Compute type badge & instructions
     let typeBadgeLabel = "Single Choice";
-    let typeInstruction = "Select 1 option and press Check.";
+    let typeInstruction = "Select 1 option.";
     const isVn = (this.config.category && /kinh tế|tiếng việt/i.test(this.config.category)) || 
                  (this.config.title && /kinh tế|chương|đề/i.test(this.config.title));
 
     if (q.type === "multiple") {
       const correctArr = Array.isArray(q.correct) ? q.correct : [q.correct];
       typeBadgeLabel = isVn ? `Nhiều đáp án (${correctArr.length} đúng)` : `Multi-Choice (${correctArr.length} correct)`;
-      typeInstruction = isVn ? `Chọn tất cả ${correctArr.length} đáp án đúng và nhấn Kiểm tra.` : `Select all ${correctArr.length} correct answers and press Check.`;
+      typeInstruction = isVn ? `Chọn tất cả ${correctArr.length} đáp án đúng và nhấn Kiểm tra.` : `Select all ${correctArr.length} correct answers.`;
     } else if (q.type === "true_false" || q.type === "tf") {
       const stmts = this.getStatements(q);
       typeBadgeLabel = isVn ? `Đúng / Sai (${stmts.length} ý)` : `True / False (${stmts.length} statements)`;
@@ -686,7 +686,7 @@ class QuizEngine {
       typeBadgeLabel = isVn ? "Tự luận / Tự đánh giá" : "Essay / Self-Grade";
       typeInstruction = isVn
         ? "Nhập câu trả lời, nhấn Kiểm tra, sau đó tự chấm theo thang điểm barem."
-        : "Type your response, press Check Answer, then self-evaluate against the rubric.";
+        : "Type your response, then self-evaluate against the rubric.";
     }
 
     const showType = !!this.settings.showQuestionType;
